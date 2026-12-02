@@ -1688,49 +1688,63 @@ function openRecordSheet(presetType){
   render();
 }
 
-function openItemSheet(presetKind){
-  let kind = (presetKind === 'supply') ? 'supply' : 'food';
-  let area = kind === 'food' ? '냉장' : '기타';
+function openItemSheet(preset){
+  const editing = (preset && typeof preset === 'object') ? preset : null;
+  let kind = editing ? editing.kind : (preset === 'supply' ? 'supply' : 'food');
+  let area = editing ? editing.area : (kind === 'food' ? '냉장' : '기타');
   const t = new Date();
+  const boughtVal = editing ? editing.bought : ymd(t);
+  const expiryVal = (editing && editing.expiry) ? editing.expiry : ymd(addDays(t, 7));
+  const amountVal = (editing && editing.amount) ? editing.amount : '';
+  const qtyVal = editing ? editing.qty : 1;
+  const minVal = editing ? editing.min : 1;
+  const unitVal = editing ? esc(editing.unit) : '개';
+  const nameVal = editing ? esc(editing.name) : '';
 
   openSheet({
-    title:'품목 추가',
-    sub:'식재료와 생필품을 한 곳에서 관리해요',
-    submit:'저장',
+    title: editing ? '품목 수정' : '품목 추가',
+    sub: editing ? '이름·분류·유통기한·금액을 고칠 수 있어요' : '식재료와 생필품을 한 곳에서 관리해요',
+    submit: editing ? '수정 저장' : '저장',
     body:
       '<div class="field"><span>대분류</span><div id="iKindWrap"></div></div>' +
-      '<label class="field"><span>이름</span><input name="name" required maxlength="24" placeholder="예) 우유 / 기저귀"></label>' +
+      '<label class="field"><span>이름</span><input name="name" required maxlength="24" value="' + nameVal + '" placeholder="예) 우유 / 기저귀"></label>' +
       '<div class="field" id="iAreaWrap"></div>' +
       '<div class="row2">' +
-        '<label class="field"><span>구매일</span><input type="date" name="bought" value="' + ymd(t) + '"></label>' +
-        '<label class="field" id="iExpiryField"><span>유통기한</span><input type="date" name="expiry" value="' + ymd(addDays(t,7)) + '"></label>' +
+        '<label class="field"><span>구매일</span><input type="date" name="bought" value="' + boughtVal + '"></label>' +
+        '<label class="field" id="iExpiryField"><span>유통기한</span><input type="date" name="expiry" value="' + expiryVal + '"></label>' +
       '</div>' +
-      '<label class="field"><span>금액 (선택)</span><input type="number" name="amount" min="0" inputmode="numeric" placeholder="예) 3200"></label>' +
+      '<label class="field"><span>금액 (선택)</span><input type="number" name="amount" min="0" inputmode="numeric" value="' + amountVal + '" placeholder="예) 3200"></label>' +
       '<div id="iSuppWrap">' +
         '<div class="row2">' +
-          '<label class="field"><span>현재 수량</span><input type="number" name="qty" min="0" step="1" inputmode="numeric" value="1"></label>' +
-          '<label class="field"><span>최소 수량</span><input type="number" name="min" min="0" step="1" inputmode="numeric" value="1"></label>' +
+          '<label class="field"><span>현재 수량</span><input type="number" name="qty" min="0" step="1" inputmode="numeric" value="' + qtyVal + '"></label>' +
+          '<label class="field"><span>최소 수량</span><input type="number" name="min" min="0" step="1" inputmode="numeric" value="' + minVal + '"></label>' +
         '</div>' +
-        '<label class="field"><span>단위</span><input name="unit" maxlength="4" value="개" placeholder="개 / 통 / 롤"></label>' +
+        '<label class="field"><span>단위</span><input name="unit" maxlength="4" value="' + unitVal + '" placeholder="개 / 통 / 롤"></label>' +
       '</div>',
     onSubmit: function(fd){
       const name = String(fd.get('name') || '').trim();
       if (!name) { toast('이름을 적어 주세요'); return false; }
       const k = fd.get('kind') === 'supply' ? 'supply' : 'food';
       const areaV = String(fd.get('area') || (k === 'food' ? '냉장' : '기타'));
-      state.items.push({
-        id: uid(), kind: k, name: name, area: areaV,
+      const rec = {
+        id: editing ? editing.id : uid(), kind: k, name: name, area: areaV,
         bought: String(fd.get('bought') || todayStr()),
         expiry: k === 'food' ? String(fd.get('expiry') || '') : '',
         amount: Math.max(0, Math.round(Number(fd.get('amount')) || 0)),
         qty: Math.max(0, Number(fd.get('qty')) || 1),
         min: Math.max(0, Number(fd.get('min')) || 0),
         unit: String(fd.get('unit') || '개').trim() || '개'
-      });
+      };
+      if (editing) {
+        const idx = state.items.findIndex(function(x){ return x.id === editing.id; });
+        if (idx >= 0) state.items[idx] = rec; else state.items.push(rec);
+      } else {
+        state.items.push(rec);
+      }
       save();
-      invFilter = k;
+      if (!editing) invFilter = k;
       renderAll();
-      toast(name + '을(를) 추가했어요');
+      toast(editing ? '품목을 수정했어요' : name + '을(를) 추가했어요');
     }
   });
 
@@ -2255,6 +2269,13 @@ document.addEventListener('click', async function(e){
   /* 재고 카테고리 필터 */
   const inv = e.target.closest('#invFilters .filter-chip');
   if (inv) { invFilter = inv.dataset.inv; renderInventory(); return; }
+
+  /* 품목 카드를 누르면 수정 */
+  const card = e.target.closest('#invList .item, #invList .sup');
+  if (card && !e.target.closest('button')) {
+    const it = state.items.find(function(x){ return x.id === card.dataset.id; });
+    if (it) { openItemSheet(it); return; }
+  }
 
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
