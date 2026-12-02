@@ -323,6 +323,22 @@
   .rb.expense{background:var(--warn-bg);color:var(--warn)}
   .rb.saving{background:#EAF1FA;color:#4A7EA6}
   .pm{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:8px;background:#F6F1EA;color:#8C7B6B;font-size:10.5px;font-weight:700;white-space:nowrap;max-width:158px;overflow:hidden;text-overflow:ellipsis}
+  .exp-disc{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:8px;background:#FFF5E7;border:1px dashed #F2D6AF;color:#A9762F;font-size:10.5px;font-weight:800;letter-spacing:-0.01em;line-height:1.35;max-width:100%;word-break:keep-all}
+  .exp-disc b{color:#C9763F;font-weight:850}
+  .exp-disc .nb{white-space:nowrap}
+  .disc-box{margin-top:12px;background:linear-gradient(180deg,#FFF8EE,#FFFDFA);border:1px solid #F4DFC6;border-radius:14px;padding:11px 12px}
+  .disc-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;color:#A8722F;letter-spacing:-0.01em}
+  .disc-head b{font-size:15px;font-weight:850;color:#C9763F;letter-spacing:-0.03em;white-space:nowrap}
+  .disc-line{font-size:11px;font-weight:700;color:#B39B82;margin-top:4px;letter-spacing:-0.01em}
+  .disc-methods{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .disc-m{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #F2E3CF;border-radius:9px;padding:3px 8px;font-size:11px;font-weight:700;color:#8C7B6B;letter-spacing:-0.01em}
+  .disc-m b{color:#C9763F;font-weight:850}
+  .disc-m small{color:#BCAC9D;font-weight:700;font-size:10px}
+  .basis-note{font-size:10.5px;font-weight:700;color:#B5762E;margin-top:6px;line-height:1.5}
+  .disc-hint{display:block;font-size:11px;font-weight:700;color:#BCAC9D;margin-top:6px;letter-spacing:-0.01em}
+  .disc-hint.on{color:#B5762E}
+  .disc-hint b{color:#C9763F;font-weight:850}
+  .imp-disc-sub{font-size:10.5px;font-weight:700;color:#B39B82;margin-top:3px;line-height:1.45;letter-spacing:-0.01em}
   .chips[data-kind="grp"] .chip[data-v="fixed"] input:checked + span{background:#EDF2F9;border-color:#C7D8EA;color:#4C6E93}
   .chips[data-kind="grp"] .chip[data-v="variable"] input:checked + span{background:var(--accent-soft);border-color:#F3C9A6;color:var(--accent-deep)}
   .chips[data-kind="method"] .chip span,.chips[data-kind="cat2"] .chip span{padding:8px 11px;font-size:12.5px}
@@ -574,14 +590,14 @@
   <header class="topbar">
     <div>
       <div class="eyebrow">우리집 홈매니저</div>
-      <h1 id="pageTitle">육아 일정</h1>
+      <h1 id="pageTitle">가족 일정</h1>
       <div class="sub" id="pageSub"></div>
     </div>
     <button class="icon-btn" id="settingsBtn" aria-label="설정">⚙️</button>
   </header>
 
   <main>
-    <!-- ───────── 육아 일정 ───────── -->
+    <!-- ───────── 가족 일정 ───────── -->
     <section id="tab-schedule">
       <div class="seg" id="schedSeg">
         <button class="seg-btn active" data-view="today">오늘</button>
@@ -637,7 +653,7 @@
   </main>
 
   <nav class="tabbar">
-    <button class="tb active" data-tab="schedule"><span class="ico">👶</span><span>육아 일정</span></button>
+    <button class="tb active" data-tab="schedule"><span class="ico">👶</span><span>가족 일정</span></button>
     <button class="tb" data-tab="budget"><span class="ico">💰</span><span>가계부</span></button>
     <button class="tb" data-tab="inventory"><span class="ico">🧺</span><span>냉장고·생필품</span></button>
   </nav>
@@ -777,10 +793,14 @@ function normRecord(r){
   } else {
     if (INCOME_CATS.indexOf(category) < 0) category = '기타 수입';
   }
+  const amount = Math.max(0, Math.round(Number(r.amount) || 0));
+  const discount = type === 'expense'
+    ? Math.min(amount, Math.max(0, Math.round(Number(r.discount) || 0)))
+    : 0;
   return {
     id: r.id || uid(), type: type, group: group, category: category,
     method: type === 'expense' ? String(r.method || '') : '',
-    amount: Math.max(0, Math.round(Number(r.amount) || 0)),
+    amount: amount, discount: discount,
     memo: String(r.memo || category), date: r.date || todayStr(), who: r.who || '엄마'
   };
 }
@@ -1010,7 +1030,7 @@ function chipRow(name, options, selected, kind){
 /* ══════════════════════════════════════════
    헤더
    ══════════════════════════════════════════ */
-const TITLES = { schedule:'육아 일정', budget:'가계부', inventory:'냉장고·생필품' };
+const TITLES = { schedule:'가족 일정', budget:'가계부', inventory:'냉장고·생필품' };
 let activeTab = 'schedule';
 
 function renderHeader(){
@@ -1036,7 +1056,7 @@ function renderHeader(){
 }
 
 /* ══════════════════════════════════════════
-   육아 일정
+   가족 일정
    ══════════════════════════════════════════ */
 function eventsOn(dateStr){
   return state.events.filter(e => e.date === dateStr)
@@ -1188,7 +1208,35 @@ function renderSchedule(){
    가계부
    ══════════════════════════════════════════ */
 function monthRecords(m){ return state.records.filter(function(r){ return r.date.slice(0,7) === m; }); }
-function sumOf(list){ return list.reduce(function(a,b){ return a + b.amount; }, 0); }
+/* 카드 할인: amount = 이용원금, discount = 청구/즉시 할인액, 실제 나가는 돈 = amount - discount */
+function netAmt(r){ return r.type === 'expense' ? Math.max(0, r.amount - (Number(r.discount) || 0)) : r.amount; }
+function grossOf(list){ return list.reduce(function(a,b){ return a + (b.type === 'expense' ? b.amount : 0); }, 0); }
+function discountOf(list){ return list.reduce(function(a,b){ return a + (b.type === 'expense' ? (Number(b.discount) || 0) : 0); }, 0); }
+function discountMethodRows(list){
+  const m = {};
+  list.forEach(function(r){
+    const d = (r.type === 'expense') ? (Number(r.discount) || 0) : 0;
+    if (!d) return;
+    const k = r.method || '미지정';
+    if (!m[k]) m[k] = { method:k, amount:0, count:0 };
+    m[k].amount += d; m[k].count++;
+  });
+  return Object.keys(m).map(function(k){ return m[k]; }).sort(function(a,b){ return b.amount - a.amount; });
+}
+function discountBox(list, title, tight){
+  const d = discountOf(list);
+  if (!d) return '';
+  const gross = grossOf(list);
+  return '<div class="disc-box"' + (tight ? ' style="margin-top:0"' : '') + '>' +
+    '<div class="disc-head"><span>🎁 ' + (title || '이달의 카드 할인 혜택') + '</span><b>' + won(d) + '원</b></div>' +
+    '<div class="disc-line">이용원금 ' + won(gross) + '원 → 실청구 ' + won(gross - d) + '원</div>' +
+    '<div class="disc-methods">' + discountMethodRows(list).map(function(x){
+      return '<span class="disc-m">' + methodEmoji(x.method === '미지정' ? '' : x.method) + ' ' + esc(x.method) +
+        ' <b>-' + won(x.amount) + '원</b> <small>' + x.count + '건</small></span>';
+    }).join('') + '</div>' +
+  '</div>';
+}
+function sumOf(list){ return list.reduce(function(a,b){ return a + (b.type === 'expense' ? netAmt(b) : b.amount); }, 0); }
 function pctOf(part, whole){ return whole ? Math.round(part / whole * 100) : 0; }
 function monthLabel(m){ return Number(m.slice(5)) + '월'; }
 
@@ -1197,10 +1245,13 @@ function recRow(r){
   if (r.type === 'expense' && r.method) sub.push('<span class="pm">' + methodEmoji(r.method) + ' ' + esc(r.method) + '</span>');
   sub.push('<span class="tag ' + whoClass(r.who) + '">' + esc(r.who) + '</span>');
   const sign = r.type === 'income' ? '+' : r.type === 'expense' ? '-' : '';
+  const disc = (r.type === 'expense') ? (Number(r.discount) || 0) : 0;
   return '<div class="exp" data-id="' + r.id + '">' +
     '<div class="exp-emoji">' + catEmoji(r.category) + '</div>' +
     '<div class="exp-main"><div class="exp-memo">' + esc(r.memo) + '</div>' +
-      '<div class="exp-sub">' + sub.join('') + '</div></div>' +
+      '<div class="exp-sub">' + sub.join('') + '</div>' +
+      (disc ? '<div class="exp-disc">🏷️ 할인 -' + won(disc) + '원 · <span class="nb">실청구 ' + won(Math.max(0, r.amount - disc)) + '원</span></div>' : '') +
+      '</div>' +
     '<div class="exp-amt ' + r.type + '">' + sign + won(r.amount) + '원</div>' +
     '<button class="del" data-act="del-rec" data-id="' + r.id + '" aria-label="삭제">✕</button>' +
   '</div>';
@@ -1239,6 +1290,8 @@ function renderBudgetSummary(){
       '<div class="tri-foot"><span>남은 금액 <b class="' + (remain < 0 ? 'neg' : '') + '">' + (remain < 0 ? '-' : '') + won(Math.abs(remain)) + '원</b></span>' +
         '<span>저축률 <b>' + rate + '%</b></span></div>' +
       '<div class="ratebar"><i style="width:' + Math.min(100, Math.max(rate, inc ? 2 : 0)) + '%"></i></div>' +
+      discountBox(list) +
+      (discountOf(list) ? '<div class="basis-note">💳 지출·남은 금액은 카드 할인을 뺀 <b>실청구</b> 기준이에요</div>' : '') +
     '</div>';
 }
 
@@ -1265,8 +1318,10 @@ function renderBudgetList(){
       const di = sumOf(day.filter(function(x){ return x.type === 'income'; }));
       const de = sumOf(day.filter(function(x){ return x.type === 'expense'; }));
       const ds = sumOf(day.filter(function(x){ return x.type === 'saving'; }));
+      const dd = discountOf(day);
       if (di) parts.push('수입 ' + won(di) + '원');
       if (de) parts.push('지출 ' + won(de) + '원');
+      if (dd) parts.push('할인 ' + won(dd) + '원');
       if (ds) parts.push('저축 ' + won(ds) + '원');
       rows += '<div class="day-head"><div>' + mdLabel(r.date) + ' (' + WD[parseYmd(r.date).getDay()] + ')' +
         (r.date === todayStr() ? '<span class="today-pill">오늘</span>' : '') + '</div>' +
@@ -1285,7 +1340,7 @@ function aggBy(list, keyFn){
   const m = {};
   list.forEach(function(r){
     const k = keyFn(r) || '기타';
-    m[k] = (m[k] || 0) + r.amount;
+    m[k] = (m[k] || 0) + (r.type === 'expense' ? netAmt(r) : r.amount);
   });
   return Object.keys(m).map(function(k){ return { cat:k, amount:m[k] }; }).sort(function(a,b){ return b.amount - a.amount; });
 }
@@ -1328,6 +1383,7 @@ function renderBudgetReport(){
       '<span>저축률 <b>' + rate + '%</b></span></div>' +
     '<div class="ratebar"><i style="width:' + Math.min(100, Math.max(rate, incT ? 2 : 0)) + '%"></i></div>' +
     '<div style="font-size:11px;color:#B3A395;font-weight:600;margin-top:7px">저축률 = 저축 ÷ 수입 · 남은 금액 = 수입 − 지출 − 저축</div>' +
+    (discountOf(list) ? '<div class="basis-note">💳 총 지출·남은 금액은 카드 할인을 뺀 실청구 기준 · 이용원금 ' + won(grossOf(list)) + '원 − 카드할인 ' + won(discountOf(list)) + '원</div>' : '') +
   '</div>';
 
   if (!incT && !savT) {
@@ -1335,11 +1391,12 @@ function renderBudgetReport(){
   }
 
   html += '<div class="card" style="margin-top:12px">' +
-    '<div class="card-title">지출 분석 <span class="muted">총 ' + won(expT) + '원</span></div>';
+    '<div class="card-title">지출 분석 <span class="muted">' + (discountOf(expList) ? '총 실청구 ' : '총 ') + won(expT) + '원</span></div>';
   if (!expT) {
     html += '<div class="empty" style="padding:18px 8px">이 달의 지출 기록이 없어요.</div>';
   } else {
-    html += '<div class="stack">' +
+    html += discountBox(expList, '이달의 카드 할인 총 혜택', true) +
+      '<div class="stack" style="margin-top:12px">' +
         '<i style="width:' + fixedPct + '%;background:#8FA9C4"></i>' +
         '<i style="width:' + varPct + '%;background:#E8A45E"></i>' +
       '</div>' +
@@ -1592,11 +1649,15 @@ function openEventSheet(){
 }
 
 function openRecordSheet(presetType){
-  let type = (presetType === 'income' || presetType === 'saving') ? presetType : 'expense';
-  let group = 'variable';
-  let cat = defaultCatFor(type, group);
-  let method = state.methods[0] || '__custom';
-  const defDate = (budgetMonth === todayStr().slice(0,7)) ? todayStr() : budgetMonth + '-01';
+  const editing = (presetType && typeof presetType === 'object') ? presetType : null;
+  let type = editing ? editing.type : ((presetType === 'income' || presetType === 'saving') ? presetType : 'expense');
+  let group = (editing && editing.group === 'fixed') ? 'fixed' : 'variable';
+  let cat = editing ? editing.category : defaultCatFor(type, group);
+  let method = (editing && editing.method) ? editing.method : (state.methods[0] || '__custom');
+  const defDate = editing ? editing.date : ((budgetMonth === todayStr().slice(0,7)) ? todayStr() : budgetMonth + '-01');
+  const defMemo = editing ? String(editing.memo || '') : '';
+  const defWho = editing ? String(editing.who || '엄마') : '엄마';
+  let discVal = (editing && editing.discount) ? String(editing.discount) : '';
 
   function typeBtns(){
     return REC_TYPES.map(function(t){
@@ -1605,18 +1666,19 @@ function openRecordSheet(presetType){
   }
 
   openSheet({
-    title:'가계부 기록 추가',
-    sub:'수입·지출·저축을 한 곳에서 기록해요',
-    submit:'기록 저장',
+    title: editing ? '가계부 기록 수정' : '가계부 기록 추가',
+    sub: editing ? '금액·카드 할인·카테고리를 고칠 수 있어요' : '수입·지출·저축을 한 곳에서 기록해요',
+    submit: editing ? '수정 저장' : '기록 저장',
     body:
       '<div class="field"><span>구분</span><div class="seg" id="fTypeSeg" style="margin-bottom:0">' + typeBtns() + '</div></div>' +
-      '<label class="field"><span>금액</span><input type="number" name="amount" required min="0" inputmode="numeric" placeholder="예) 32800"></label>' +
+      '<label class="field"><span>금액</span><input type="number" name="amount" required min="0" inputmode="numeric" placeholder="예) 32800"' + (editing ? ' value="' + editing.amount + '"' : '') + '></label>' +
       '<div id="fGroupWrap"></div>' +
       '<div class="field" id="fCatWrap"></div>' +
       '<div class="field" id="fMethodWrap"></div>' +
-      '<label class="field"><span>메모</span><input name="memo" maxlength="40" placeholder="예) 이마트 장보기"></label>' +
+      '<div id="fDiscountWrap"></div>' +
+      '<label class="field"><span>메모</span><input name="memo" maxlength="40" placeholder="예) 이마트 장보기"' + (defMemo ? ' value="' + esc(defMemo) + '"' : '') + '></label>' +
       '<label class="field"><span>날짜</span><input type="date" name="date" required value="' + defDate + '"></label>' +
-      '<div class="field"><span>기록자</span>' + chips('who', ['엄마','아빠','함께'], '엄마', 'who') + '</div>' +
+      '<div class="field"><span>기록자</span>' + chips('who', ['엄마','아빠','함께'], defWho, 'who') + '</div>' +
       '<input type="hidden" name="type" value="' + type + '">' +
       '<input type="hidden" name="group" value="' + group + '">',
     onSubmit: function(fd){
@@ -1632,6 +1694,13 @@ function openRecordSheet(presetType){
       } else if (INCOME_CATS.indexOf(c) < 0) {
         c = '기타 수입';
       }
+      let disc = 0;
+      if (t === 'expense') {
+        const raw = String(fd.get('discount') == null ? '' : fd.get('discount')).replace(/[^0-9]/g, '');
+        disc = raw ? Math.round(Number(raw)) : 0;
+        if (!isFinite(disc) || disc < 0) { toast('할인 금액을 확인해 주세요'); return false; }
+        if (disc > amount) { toast('할인 금액이 결제 금액보다 클 수 없어요'); return false; }
+      }
       let m = '';
       if (t === 'expense') {
         m = String(fd.get('method') || '');
@@ -1644,14 +1713,24 @@ function openRecordSheet(presetType){
       }
       const date = String(fd.get('date') || todayStr());
       const memo = String(fd.get('memo') || '').trim() || c;
-      state.records.push({
-        id: uid(), type: t, group: g, category: c, method: m,
-        amount: amount, memo: memo, date: date, who: String(fd.get('who') || '엄마')
-      });
+      const who = String(fd.get('who') || '엄마');
+      if (editing) {
+        const rec = state.records.find(function(x){ return x.id === editing.id; });
+        if (rec) {
+          rec.type = t; rec.group = g; rec.category = c; rec.method = m;
+          rec.amount = amount; rec.discount = disc; rec.memo = memo; rec.date = date; rec.who = who;
+        }
+      } else {
+        state.records.push({
+          id: uid(), type: t, group: g, category: c, method: m,
+          amount: amount, discount: disc, memo: memo, date: date, who: who
+        });
+      }
       save();
       budgetMonth = date.slice(0,7);
       renderAll();
-      toast(typeInfo(t).name + ' ' + won(amount) + '원을 기록했어요');
+      toast(editing ? '기록을 수정했어요'
+        : typeInfo(t).name + ' ' + won(amount) + '원을 기록했어요' + (disc ? ' (할인 ' + won(disc) + '원)' : ''));
     }
   });
 
@@ -1669,8 +1748,10 @@ function openRecordSheet(presetType){
     cw.innerHTML = '<span>세부 카테고리</span>' +
       chipRow('category', cats.map(function(c){ return { v:c, l: catEmoji(c) + ' ' + c }; }), cat, 'cat2');
     if (type === 'expense') {
+      const mopts = state.methods.slice();
+      if (method && method !== '__custom' && mopts.indexOf(method) < 0) mopts.push(method);
       mw.innerHTML = '<span>지출수단</span><div class="chips" data-kind="method">' +
-        state.methods.map(function(m){
+        mopts.map(function(m){
           return '<label class="chip" data-v="' + esc(m) + '"><input type="radio" name="method" value="' + esc(m) + '"' + (m === method ? ' checked' : '') + '><span>' + methodEmoji(m) + ' ' + esc(m) + '</span></label>';
         }).join('') +
         '<label class="chip" data-v="__custom"><input type="radio" name="method" value="__custom"' + (method === '__custom' ? ' checked' : '') + '><span>＋ 직접 입력</span></label>' +
@@ -1678,6 +1759,38 @@ function openRecordSheet(presetType){
         (method === '__custom' ? '<input name="methodCustom" maxlength="20" placeholder="예) 카카오뱅크 체크" style="margin-top:8px">' : '');
     } else {
       mw.innerHTML = '';
+    }
+    const dw = document.getElementById('fDiscountWrap');
+    if (dw) {
+      if (type === 'expense') {
+        if (!document.getElementById('fDiscount')) {
+          dw.innerHTML = '<label class="field"><span>카드 할인 (원, 선택)</span>' +
+            '<input type="number" name="discount" id="fDiscount" min="0" step="1" inputmode="numeric" placeholder="예) 2640 · 없으면 비워 두세요" value="' + esc(discVal) + '">' +
+            '<span class="disc-hint" id="fDiscHint">할인을 넣으면 실제 청구액을 계산해 드려요</span></label>';
+          const amtEl = sheetForm.querySelector('input[name="amount"]');
+          const dEl = document.getElementById('fDiscount');
+          const updateHint = function(){
+            const hint = document.getElementById('fDiscHint');
+            if (!hint) return;
+            discVal = dEl.value;
+            const a = Math.round(Number(amtEl && amtEl.value) || 0);
+            const d = Math.round(Number(dEl.value) || 0);
+            if (a > 0 && d > 0) {
+              const real = Math.max(0, a - Math.min(d, a));
+              hint.innerHTML = '실청구 <b>' + won(real) + '원</b> · 할인 -' + won(Math.min(d, a)) + '원';
+              hint.classList.add('on');
+            } else {
+              hint.textContent = '할인을 넣으면 실제 청구액을 계산해 드려요';
+              hint.classList.remove('on');
+            }
+          };
+          if (amtEl) amtEl.addEventListener('input', updateHint);
+          dEl.addEventListener('input', updateHint);
+          updateHint();
+        }
+      } else {
+        dw.innerHTML = '';
+      }
     }
     const ti = sheetForm.querySelector('input[type="hidden"][name="type"]');
     const gi = sheetForm.querySelector('input[type="hidden"][name="group"]');
@@ -2195,7 +2308,7 @@ function parseImportText(text){
     const amount = Math.round(Number(x.amount));
     if (!isRealDate(date) || !isFinite(amount) || amount <= 0){ bad++; return; }
     const r = normRecord({ id:x.id, type:x.type, group:x.group, category:x.category,
-      method:x.method, amount:amount, memo:x.memo, date:date, who:x.who });
+      method:x.method, amount:amount, discount:x.discount, memo:x.memo, date:date, who:x.who });
     const k = r.type + '|' + r.date + '|' + r.amount + '|' + r.memo;
     if (keys[k]) { dup++; return; }
     keys[k] = 1;
@@ -2215,15 +2328,16 @@ function openImportSheet(){
       '<label class="file-btn">📥 .json 파일 선택<input type="file" accept=".json,application/json" id="impFile"></label>' +
       '<div class="rcpt-status" id="impStatus">파일을 고르면 아래에 미리보기를 바로 만들어요.</div>' +
       '<div class="rhead" style="margin-top:14px"><span>또는 JSON 붙여넣기</span><span class="muted">배열 형태</span></div>' +
-      '<label class="field" style="margin-bottom:8px"><textarea name="importText" id="impText" rows="5" placeholder=\'[{"type":"expense","group":"variable","category":"식비(장보기)","method":"KB국민카드","amount":4960,"memo":"한샘마트 장보기","date":"2026-10-02","who":"엄마"}]\'></textarea></label>' +
+      '<label class="field" style="margin-bottom:8px"><textarea name="importText" id="impText" rows="5" placeholder=\'[{"type":"expense","group":"variable","category":"식비(장보기)","method":"KB국민카드","amount":4960,"discount":0,"memo":"한샘마트 장보기","date":"2026-10-02","who":"엄마"}]\'></textarea></label>' +
       '<button type="button" class="btn ghost" id="btnImpParse" style="width:100%">붙여넣은 내용으로 미리보기</button>' +
       '<div class="rhead"><span>미리보기</span><span class="muted" id="impSum">아직 없어요</span></div>' +
       '<div id="impPreview"><div class="imp-empty">파일을 고르거나 JSON을 붙여넣어 주세요.</div></div>' +
-      '<div class="hint" style="margin-top:12px">날짜는 YYYY-MM-DD, 금액은 원 단위 숫자예요. 목록에 없는 카테고리는 ‘기타’로 담기고, 이미 있는 내역(날짜·금액·메모가 같은 건)은 건너뜁니다.</div>',
+      '<div class="hint" style="margin-top:12px">날짜는 YYYY-MM-DD, 금액은 원 단위 숫자예요. 카드 할인은 <b>amount</b>(할인 전 이용금액)와 <b>discount</b>(할인액)를 함께 넣으면 실청구액을 계산해 보여드려요. 목록에 없는 카테고리는 ‘기타’로 담기고, 이미 있는 내역(날짜·금액·메모가 같은 건)은 건너뜁니다.</div>',
     onSubmit: function(){
       if (!items.length) { toast('먼저 미리보기를 만들어 주세요'); return false; }
       const month = monthModeOf(items);
-      const sum = items.reduce(function(a, b){ return a + b.amount; }, 0);
+      const netSum = sumOf(items);
+      const discSum = discountOf(items);
       items.forEach(function(r){
         state.records.push(r);
         if (r.type === 'expense' && r.method && state.methods.indexOf(r.method) < 0) state.methods.push(r.method);
@@ -2235,7 +2349,9 @@ function openImportSheet(){
       activeTab = 'budget';
       items = [];
       switchTab('budget');
-      toast(month ? monthLabel(month) + ' 내역으로 이동 · ' + won(sum) + '원 담았어요' : '가계부에 담았어요');
+      toast(month
+        ? monthLabel(month) + ' 내역으로 이동 · ' + won(netSum) + '원 담았어요' + (discSum ? ' (카드 할인 ' + won(discSum) + '원 반영)' : '')
+        : '가계부에 담았어요');
       return true;
     }
   });
@@ -2260,13 +2376,17 @@ function openImportSheet(){
       return;
     }
     items = res.items;
-    const total = items.reduce(function(a, b){ return a + b.amount; }, 0);
+    const total = sumOf(items);
+    const gross = grossOf(items);
+    const discT = discountOf(items);
+    const discRows = discountMethodRows(items).reduce(function(a, x){ return a + x.count; }, 0);
     const dates = items.map(function(r){ return r.date; }).sort();
     const fixed = items.filter(function(r){ return r.type === 'expense' && r.group === 'fixed'; });
     const variable = items.filter(function(r){ return r.type === 'expense' && r.group !== 'fixed'; });
     const other = items.length - fixed.length - variable.length;
-    const fixedSum = fixed.reduce(function(a, b){ return a + b.amount; }, 0);
-    sumEl.textContent = items.length + '건 · ' + won(total) + '원';
+    const fixedSum = sumOf(fixed);
+    const variableSum = sumOf(variable);
+    sumEl.textContent = items.length + '건 · ' + won(total) + '원' + (discT ? ' (카드 할인 ' + won(discT) + '원)' : '');
     if (!items.length) {
       box.innerHTML = '<div class="imp-err">담을 수 있는 내역이 없어요.' +
         (res.dup ? '<br>이미 있는 내역 ' + res.dup + '건이라 모두 건너뛰었어요.' : '') +
@@ -2275,10 +2395,13 @@ function openImportSheet(){
     }
     let html = '<div class="imp-sum">' +
       '<div class="v"><div class="k">총 건수</div><div class="n">' + items.length + '<small>건</small></div></div>' +
-      '<div class="v"><div class="k">합계</div><div class="n">' + won(total) + '<small>원</small></div></div>' +
+      '<div class="v"><div class="k">합계' + (discT ? '(실청구)' : '') + '</div><div class="n">' + won(total) + '<small>원</small></div></div>' +
       '<div class="v full"><div class="k">기간</div><div class="n" style="font-size:13px">' + esc(dates[0]) + ' ~ ' + esc(dates[dates.length - 1]) + '</div></div>' +
       '<div class="v"><div class="k">고정지출</div><div class="n">' + fixed.length + '<small>건 · ' + won(fixedSum) + '원</small></div></div>' +
-      '<div class="v"><div class="k">변동지출</div><div class="n">' + variable.length + '<small>건 · ' + won(total - fixedSum - other) + '원</small></div></div>' +
+      '<div class="v"><div class="k">변동지출</div><div class="n">' + variable.length + '<small>건 · ' + won(variableSum) + '원</small></div></div>' +
+      (discT ? '<div class="v full" style="background:#FFF3E2;border-color:#F3D8B4"><div class="k">🎁 카드 할인 혜택</div>' +
+        '<div class="n" style="color:#C9763F">' + won(discT) + '<small>원 · ' + discRows + '건</small></div>' +
+        '<div class="imp-disc-sub">이용원금 ' + won(gross) + '원 → 실청구 ' + won(gross - discT) + '원 · 지출 합계는 실청구 기준</div></div>' : '') +
       '</div>';
     if (res.dup || res.bad) {
       html += '<div class="rcpt-box" style="margin-top:8px">' +
@@ -2289,7 +2412,8 @@ function openImportSheet(){
       return '<div class="imp-row ' + (r.group === 'fixed' ? 'fixed' : '') + '">' +
         '<span class="d">' + mdLabel(r.date) + '</span>' +
         '<span class="m">' + esc(r.memo) + '<em>' + esc(catEmoji(r.category) + ' ' + r.category) +
-          (r.type !== 'expense' ? ' · ' + typeInfo(r.type).name : '') + '</em></span>' +
+          (r.type !== 'expense' ? ' · ' + typeInfo(r.type).name : '') +
+          (r.type === 'expense' && r.discount ? ' · 🏷️ 할인 -' + won(r.discount) + ' · 실청구 ' + won(netAmt(r)) : '') + '</em></span>' +
         '<span class="a">' + (r.type === 'income' ? '+' : r.type === 'saving' ? '' : '-') + won(r.amount) + '원</span>' +
         '</div>';
     }).join('') + '</div>';
@@ -2460,6 +2584,13 @@ document.addEventListener('click', async function(e){
     if (it) { openItemSheet(it); return; }
   }
 
+  /* 가계부 내역을 누르면 수정 (카드 할인도 고칠 수 있어요) */
+  const recEl = e.target.closest('#budgetList .exp');
+  if (recEl && !e.target.closest('button')) {
+    const rec = state.records.find(function(x){ return x.id === recEl.dataset.id; });
+    if (rec) { openRecordSheet(rec); return; }
+  }
+
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const act = btn.dataset.act;
@@ -2488,7 +2619,9 @@ document.addEventListener('click', async function(e){
   if (act === 'del-rec') {
     const r = state.records.find(x => x.id === id);
     if (!r) return;
-    const ok = await askConfirm(typeInfo(r.type).name + ' 기록을 삭제할까요?', '“' + r.memo + '” ' + won(r.amount) + '원 내역이 사라져요.', '삭제');
+    const ok = await askConfirm(typeInfo(r.type).name + ' 기록을 삭제할까요?',
+      '“' + r.memo + '” ' + won(netAmt(r)) + '원 내역이 사라져요.' +
+      (r.type === 'expense' && r.discount ? ' (이용원금 ' + won(r.amount) + '원 · 할인 ' + won(r.discount) + '원)' : ''), '삭제');
     if (!ok) return;
     state.records = state.records.filter(x => x.id !== id);
     save(); renderAll(); toast('내역을 삭제했어요');
