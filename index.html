@@ -354,6 +354,24 @@
   .rcpt-item .rm{width:30px;height:38px;border-radius:10px;color:#C9B9A9;font-size:14px;font-weight:800;background:#FAF5EE}
   .rcpt-total{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#FFF6E9;border:1px solid #F6E4CC;border-radius:12px;padding:10px 13px;font-size:13px;font-weight:800;margin-top:10px}
 
+  /* ── 일괄 가져오기 시트 ────────────────── */
+  .imp-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px}
+  .imp-sum .v{background:#FFF6E9;border:1px solid #F6E4CC;border-radius:12px;padding:9px 11px}
+  .imp-sum .v.full{grid-column:1/-1}
+  .imp-sum .k{font-size:10.5px;font-weight:800;color:#B39B82;letter-spacing:.02em}
+  .imp-sum .n{font-size:15px;font-weight:850;color:var(--ink);margin-top:2px;letter-spacing:-0.02em}
+  .imp-sum .n small{font-size:11px;font-weight:700;color:var(--sub);margin-left:3px}
+  .imp-list{max-height:250px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:12px;background:#fff}
+  .imp-row{display:grid;grid-template-columns:46px 1fr auto;gap:8px;align-items:center;padding:7px 10px;border-bottom:1px solid #F7F1EA;font-size:12px}
+  .imp-row:last-child{border-bottom:0}
+  .imp-row .d{color:#B3A395;font-weight:800;font-size:11px}
+  .imp-row .m{font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .imp-row .m em{display:block;font-style:normal;font-size:10.5px;font-weight:700;color:#B3A395;margin-top:1px;overflow:hidden;text-overflow:ellipsis}
+  .imp-row .a{font-weight:850;color:#C9763F;text-align:right;white-space:nowrap}
+  .imp-row.fixed .a{color:#8FA9C4}
+  .imp-empty{font-size:11.5px;font-weight:700;color:#BCAC9D;padding:14px 4px;text-align:center}
+  .imp-err{background:#FBEAE7;border:1px solid #F3D6D1;border-radius:12px;padding:10px 12px;font-size:11.5px;font-weight:700;color:#B4524E;line-height:1.55;margin-top:8px}
+
   /* ── fridge ────────────────────────────── */
   .chips-scroll{display:flex;gap:7px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}
   .chips-scroll::-webkit-scrollbar{display:none}
@@ -598,6 +616,7 @@
         <div id="budgetList"></div>
         <button class="add-btn" data-act="add-record">＋ 가계부 기록 추가</button>
         <button class="add-btn" data-act="add-receipt" style="margin-top:8px;border-style:solid;border-color:#F0DFCB;background:#FFF9F0">🧾 영수증으로 추가</button>
+        <button class="add-btn" data-act="import-records" style="margin-top:8px;border-style:solid;border-color:#F0DFCB;background:#FFF9F0">📥 내역 일괄 가져오기</button>
       </div>
       <div id="viewBudgetReport" class="hidden"></div>
     </section>
@@ -2146,6 +2165,164 @@ function openReceiptSheet(){
   renderItems();
 }
 
+/* ── 내역 일괄 가져오기 (JSON) ───────────────── */
+function isRealDate(s){
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const p = s.split('-').map(Number);
+  const d = new Date(p[0], p[1] - 1, p[2]);
+  return d.getFullYear() === p[0] && d.getMonth() === p[1] - 1 && d.getDate() === p[2];
+}
+function parseImportText(text){
+  let data;
+  try { data = JSON.parse(text); }
+  catch (err) { return { error:'JSON으로 읽지 못했어요. 파일이 잘렸거나 형식이 달라요.' }; }
+  if (data && !Array.isArray(data)) {
+    if (Array.isArray(data.records)) data = data.records;
+    else if (Array.isArray(data.expenses)) data = data.expenses;
+    else if (Array.isArray(data.budget)) data = data.budget;
+    else return { error:'내역 배열을 찾지 못했어요. [ … ] 형태의 JSON이 필요해요.' };
+  }
+  if (!Array.isArray(data)) return { error:'내역 배열을 찾지 못했어요. [ … ] 형태의 JSON이 필요해요.' };
+  if (!data.length) return { error:'내역이 비어 있어요.' };
+
+  const items = [];
+  const keys = {};
+  state.records.forEach(function(r){ keys[r.type + '|' + r.date + '|' + r.amount + '|' + r.memo] = 1; });
+  let bad = 0, dup = 0;
+  data.forEach(function(x){
+    if (!x || typeof x !== 'object'){ bad++; return; }
+    const date = String(x.date || '').trim();
+    const amount = Math.round(Number(x.amount));
+    if (!isRealDate(date) || !isFinite(amount) || amount <= 0){ bad++; return; }
+    const r = normRecord({ id:x.id, type:x.type, group:x.group, category:x.category,
+      method:x.method, amount:amount, memo:x.memo, date:date, who:x.who });
+    const k = r.type + '|' + r.date + '|' + r.amount + '|' + r.memo;
+    if (keys[k]) { dup++; return; }
+    keys[k] = 1;
+    items.push(r);
+  });
+  return { items: items, bad: bad, dup: dup };
+}
+
+function openImportSheet(){
+  let items = [];
+
+  openSheet({
+    title:'내역 일괄 가져오기',
+    sub:'카드 명세서·가계부 JSON을 한 번에 담아요',
+    submit:'한 번에 등록',
+    body:
+      '<label class="file-btn">📥 .json 파일 선택<input type="file" accept=".json,application/json" id="impFile"></label>' +
+      '<div class="rcpt-status" id="impStatus">파일을 고르면 아래에 미리보기를 바로 만들어요.</div>' +
+      '<div class="rhead" style="margin-top:14px"><span>또는 JSON 붙여넣기</span><span class="muted">배열 형태</span></div>' +
+      '<label class="field" style="margin-bottom:8px"><textarea name="importText" id="impText" rows="5" placeholder=\'[{"type":"expense","group":"variable","category":"식비(장보기)","method":"KB국민카드","amount":4960,"memo":"한샘마트 장보기","date":"2026-10-02","who":"엄마"}]\'></textarea></label>' +
+      '<button type="button" class="btn ghost" id="btnImpParse" style="width:100%">붙여넣은 내용으로 미리보기</button>' +
+      '<div class="rhead"><span>미리보기</span><span class="muted" id="impSum">아직 없어요</span></div>' +
+      '<div id="impPreview"><div class="imp-empty">파일을 고르거나 JSON을 붙여넣어 주세요.</div></div>' +
+      '<div class="hint" style="margin-top:12px">날짜는 YYYY-MM-DD, 금액은 원 단위 숫자예요. 목록에 없는 카테고리는 ‘기타’로 담기고, 이미 있는 내역(날짜·금액·메모가 같은 건)은 건너뜁니다.</div>',
+    onSubmit: function(){
+      if (!items.length) { toast('먼저 미리보기를 만들어 주세요'); return false; }
+      const month = monthModeOf(items);
+      const sum = items.reduce(function(a, b){ return a + b.amount; }, 0);
+      items.forEach(function(r){
+        state.records.push(r);
+        if (r.type === 'expense' && r.method && state.methods.indexOf(r.method) < 0) state.methods.push(r.method);
+      });
+      save();
+      if (month) budgetMonth = month;
+      budgetView = 'list';
+      budgetFilter = 'all';
+      activeTab = 'budget';
+      items = [];
+      switchTab('budget');
+      toast(month ? monthLabel(month) + ' 내역으로 이동 · ' + won(sum) + '원 담았어요' : '가계부에 담았어요');
+      return true;
+    }
+  });
+
+  function monthModeOf(list){
+    const c = {}; let best = '', n = 0;
+    list.forEach(function(r){
+      const m = r.date.slice(0, 7);
+      c[m] = (c[m] || 0) + 1;
+      if (c[m] > n) { n = c[m]; best = m; }
+    });
+    return best;
+  }
+
+  function showPreview(res){
+    const box = document.getElementById('impPreview');
+    const sumEl = document.getElementById('impSum');
+    items = [];
+    if (res.error) {
+      box.innerHTML = '<div class="imp-err">' + esc(res.error) + '</div>';
+      sumEl.textContent = '아직 없어요';
+      return;
+    }
+    items = res.items;
+    const total = items.reduce(function(a, b){ return a + b.amount; }, 0);
+    const dates = items.map(function(r){ return r.date; }).sort();
+    const fixed = items.filter(function(r){ return r.type === 'expense' && r.group === 'fixed'; });
+    const variable = items.filter(function(r){ return r.type === 'expense' && r.group !== 'fixed'; });
+    const other = items.length - fixed.length - variable.length;
+    const fixedSum = fixed.reduce(function(a, b){ return a + b.amount; }, 0);
+    sumEl.textContent = items.length + '건 · ' + won(total) + '원';
+    if (!items.length) {
+      box.innerHTML = '<div class="imp-err">담을 수 있는 내역이 없어요.' +
+        (res.dup ? '<br>이미 있는 내역 ' + res.dup + '건이라 모두 건너뛰었어요.' : '') +
+        (res.bad ? '<br>형식이 맞지 않은 줄 ' + res.bad + '개.' : '') + '</div>';
+      return;
+    }
+    let html = '<div class="imp-sum">' +
+      '<div class="v"><div class="k">총 건수</div><div class="n">' + items.length + '<small>건</small></div></div>' +
+      '<div class="v"><div class="k">합계</div><div class="n">' + won(total) + '<small>원</small></div></div>' +
+      '<div class="v full"><div class="k">기간</div><div class="n" style="font-size:13px">' + esc(dates[0]) + ' ~ ' + esc(dates[dates.length - 1]) + '</div></div>' +
+      '<div class="v"><div class="k">고정지출</div><div class="n">' + fixed.length + '<small>건 · ' + won(fixedSum) + '원</small></div></div>' +
+      '<div class="v"><div class="k">변동지출</div><div class="n">' + variable.length + '<small>건 · ' + won(total - fixedSum - other) + '원</small></div></div>' +
+      '</div>';
+    if (res.dup || res.bad) {
+      html += '<div class="rcpt-box" style="margin-top:8px">' +
+        (res.dup ? '이미 있는 내역 ' + res.dup + '건은 건너뛰었어요.' : '') +
+        (res.bad ? (res.dup ? '<br>' : '') + '형식이 맞지 않은 줄 ' + res.bad + '개는 뺐어요.' : '') + '</div>';
+    }
+    html += '<div class="imp-list">' + items.map(function(r){
+      return '<div class="imp-row ' + (r.group === 'fixed' ? 'fixed' : '') + '">' +
+        '<span class="d">' + mdLabel(r.date) + '</span>' +
+        '<span class="m">' + esc(r.memo) + '<em>' + esc(catEmoji(r.category) + ' ' + r.category) +
+          (r.type !== 'expense' ? ' · ' + typeInfo(r.type).name : '') + '</em></span>' +
+        '<span class="a">' + (r.type === 'income' ? '+' : r.type === 'saving' ? '' : '-') + won(r.amount) + '원</span>' +
+        '</div>';
+    }).join('') + '</div>';
+    box.innerHTML = html;
+  }
+
+  document.getElementById('impFile').addEventListener('change', function(e){
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const st = document.getElementById('impStatus');
+    st.textContent = file.name + ' 읽는 중…';
+    const reader = new FileReader();
+    reader.onload = function(){
+      const text = String(reader.result || '');
+      document.getElementById('impText').value = text;
+      const res = parseImportText(text);
+      showPreview(res);
+      if (res.error) { st.textContent = file.name + ' · ' + res.error; return; }
+      st.textContent = file.name + ' · ' + res.items.length + '건을 읽었어요. 미리보기를 확인해 주세요.';
+    };
+    reader.onerror = function(){ st.textContent = '파일을 읽지 못했어요. 아래 칸에 붙여넣어 주세요.'; };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  document.getElementById('btnImpParse').onclick = function(){
+    const text = document.getElementById('impText').value;
+    if (!text.trim()) { toast('붙여넣을 내용이 없어요'); return; }
+    const res = parseImportText(text);
+    showPreview(res);
+    if (!res.error) document.getElementById('impStatus').textContent = '붙여넣은 내용에서 ' + res.items.length + '건을 읽었어요.';
+  };
+}
+
 function openMethodSheet(){
   openSheet({
     title:'지출수단 관리',
@@ -2290,6 +2467,7 @@ document.addEventListener('click', async function(e){
   if (act === 'add-record')  { openRecordSheet(); return; }
   if (act === 'add-item')    { openItemSheet(); return; }
   if (act === 'add-receipt') { openReceiptSheet(); return; }
+  if (act === 'import-records') { openImportSheet(); return; }
 
   if (act === 'toggle-ev') {
     const ev = state.events.find(x => x.id === id);
