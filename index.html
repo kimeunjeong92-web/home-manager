@@ -1311,6 +1311,10 @@ function renderBudgetReport(){
     '<div style="font-size:11px;color:#B3A395;font-weight:600;margin-top:7px">저축률 = 저축 ÷ 수입 · 남은 금액 = 수입 − 지출 − 저축</div>' +
   '</div>';
 
+  if (!incT && !savT) {
+    html += '<div class="tip-box" style="margin-top:10px">이번 달 <b>수입</b>과 <b>저축</b>을 기록하면 저축률과 남은 금액이 자동으로 계산돼요. ‘내역’ 탭의 <b>＋ 가계부 기록 추가</b>에서 넣을 수 있어요.</div>';
+  }
+
   html += '<div class="card" style="margin-top:12px">' +
     '<div class="card-title">지출 분석 <span class="muted">총 ' + won(expT) + '원</span></div>';
   if (!expT) {
