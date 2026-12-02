@@ -553,7 +553,7 @@
   }
   .dialog.show{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
   .dialog h3{font-size:16.5px;font-weight:850;letter-spacing:-0.03em}
-  .dialog p{font-size:13px;color:var(--sub);font-weight:600;margin-top:6px;line-height:1.5}
+  .dialog p{font-size:13px;color:var(--sub);font-weight:600;margin-top:6px;line-height:1.5;white-space:pre-line}
   .dialog .acts{display:flex;gap:8px;margin-top:18px}
   .dialog .acts .btn{padding:12px;font-size:14px}
 
@@ -578,6 +578,23 @@
     background:#F6EFE6;color:var(--ink-soft);
   }
   .settings-row button.warn{background:#FBEAE7;color:var(--bad)}
+  .settings-row button[disabled]{opacity:.38}
+  .settings-row .cnt{
+    display:inline-block;margin-left:6px;padding:2px 7px;border-radius:8px;vertical-align:1px;
+    background:var(--accent-soft);color:var(--accent-deep);font-size:11px;font-weight:850;
+  }
+  .settings-group{
+    display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+    margin-top:18px;padding-bottom:2px;
+    font-size:11.5px;font-weight:850;color:#A89684;letter-spacing:.01em;
+  }
+  .settings-group .h{font-size:10.5px;font-weight:700;color:#C6B7A8}
+  .clear-link{
+    display:block;width:100%;margin-top:10px;padding:11px;border-radius:13px;
+    background:none;border:1px dashed #EAD8CB;color:#B06A55;
+    font-size:12.5px;font-weight:750;
+  }
+  .clear-link:active{background:#FDF5F0}
   .tip-box{
     background:#FBF6EE;border:1px solid #F2E6D6;border-radius:14px;padding:13px 14px;margin-top:6px;
     font-size:12px;color:var(--ink-soft);line-height:1.6;font-weight:600;
@@ -633,6 +650,7 @@
         <button class="add-btn" data-act="add-record">＋ 가계부 기록 추가</button>
         <button class="add-btn" data-act="add-receipt" style="margin-top:8px;border-style:solid;border-color:#F0DFCB;background:#FFF9F0">🧾 영수증으로 추가</button>
         <button class="add-btn" data-act="import-records" style="margin-top:8px;border-style:solid;border-color:#F0DFCB;background:#FFF9F0">📥 내역 일괄 가져오기</button>
+        <button type="button" class="clear-link" data-act="clear-records">🗑️ 가계부 내역 모두 지우기</button>
       </div>
       <div id="viewBudgetReport" class="hidden"></div>
     </section>
@@ -990,7 +1008,11 @@ function closeSheet(){
 }
 document.getElementById('sheetClose').onclick = closeSheet;
 document.getElementById('sheetCancel').onclick = closeSheet;
-scrim.onclick = closeSheet;
+scrim.onclick = function(){
+  /* 확인 창이 떠 있는 동안 바깥을 누르면 창만 닫기 (뒤의 시트는 그대로) */
+  if (document.getElementById('dialog').classList.contains('show')) { finishConfirm(false); return; }
+  closeSheet();
+};
 
 /* confirm */
 let dlgResolve = null;
@@ -2494,6 +2516,100 @@ function openMethodSheet(){
 /* ══════════════════════════════════════════
    설정
    ══════════════════════════════════════════ */
+/* ══════════════════════════════════════════
+   탭별 데이터 비우기
+   ══════════════════════════════════════════ */
+function dataCounts(){
+  const c = {
+    records: state.records.length,
+    events: state.events.length,
+    items: state.items.length,
+    food: state.items.filter(function(x){ return x.kind === 'food'; }).length,
+    supply: state.items.filter(function(x){ return x.kind === 'supply'; }).length,
+    income: 0, expense: 0, saving: 0, months: 0
+  };
+  const months = {};
+  state.records.forEach(function(r){
+    if (r.type === 'income') c.income++;
+    else if (r.type === 'expense') c.expense++;
+    else if (r.type === 'saving') c.saving++;
+    const m = String(r.date || '').slice(0,7);
+    if (m) months[m] = 1;
+  });
+  c.months = Object.keys(months).length;
+  return c;
+}
+
+/* 설정 시트의 건수 표시를 지금 상태로 다시 맞춘다 */
+function refreshClearCounts(){
+  const c = dataCounts();
+  const txt = {
+    records: c.records + '건',
+    events:  c.events  + '건',
+    items:   c.items   + '개'
+  };
+  const body = document.getElementById('sheetBody');
+  if (!body) return;
+  Array.prototype.forEach.call(body.querySelectorAll('[data-cnt]'), function(el){
+    const scope = el.dataset.cnt;
+    if (txt[scope]) el.textContent = txt[scope];
+  });
+  Array.prototype.forEach.call(body.querySelectorAll('[data-clear]'), function(b){
+    const scope = b.dataset.clear;
+    const n = scope === 'all' ? (c.records + c.events + c.items) : (scope === 'items' ? c.items : c[scope]);
+    b.disabled = !n;
+  });
+}
+
+/* scope: 'records' | 'events' | 'items' | 'all' — 확인 창을 거쳐 그 탭의 데이터만 지운다 */
+async function clearScope(scope){
+  const c = dataCounts();
+  let title, msg, okLabel, emptyMsg, doneMsg;
+
+  if (scope === 'records'){
+    if (!c.records) { toast('가계부에 지울 내역이 없어요'); return false; }
+    title = '가계부를 모두 지울까요?';
+    msg = (c.months > 1 ? '모든 달(' + c.months + '개월)의 ' : '') + '가계부 내역 ' + c.records + '건이 삭제돼요.' +
+      '\n수입 ' + c.income + '건 · 지출 ' + c.expense + '건 · 저축 ' + c.saving + '건' +
+      '\n가족 일정과 재고는 그대로 남고, 되돌릴 수 없어요.';
+    okLabel = '가계부 지우기';
+  } else if (scope === 'events'){
+    if (!c.events) { toast('가족 일정에 지울 일정이 없어요'); return false; }
+    title = '가족 일정을 모두 지울까요?';
+    msg = '저장된 일정 ' + c.events + '건이 삭제돼요. (끝난 일정 포함)' +
+      '\n가계부와 재고는 그대로 남고, 되돌릴 수 없어요.';
+    okLabel = '일정 지우기';
+  } else if (scope === 'items'){
+    if (!c.items) { toast('재고에 지울 품목이 없어요'); return false; }
+    title = '재고를 모두 지울까요?';
+    msg = '식재료 ' + c.food + '개 · 생필품 ' + c.supply + '개, 품목 ' + c.items + '개가 삭제돼요.' +
+      '\n가계부와 가족 일정은 그대로 남고, 되돌릴 수 없어요.';
+    okLabel = '재고 지우기';
+  } else {
+    if (!c.records && !c.events && !c.items) { toast('지울 데이터가 없어요'); return false; }
+    title = '전체 데이터를 모두 지울까요?';
+    msg = '가계부 ' + c.records + '건 · 일정 ' + c.events + '건 · 재고 ' + c.items + '개가 모두 삭제돼요.' +
+      '\n지출수단 목록은 남겨요. 되돌릴 수 없어요.';
+    okLabel = '모두 지우기';
+  }
+
+  const ok = await askConfirm(title, msg, okLabel);
+  if (!ok) return false;
+
+  if (scope === 'records') { state.records = []; doneMsg = '가계부 내역을 모두 지웠어요 (일정·재고는 그대로)'; }
+  else if (scope === 'events') { state.events = []; doneMsg = '가족 일정을 모두 지웠어요 (가계부·재고는 그대로)'; }
+  else if (scope === 'items') { state.items = []; doneMsg = '재고를 모두 지웠어요 (가계부·일정은 그대로)'; }
+  else {
+    state = { events:[], records:[], items:[], methods: state.methods.slice() };
+    doneMsg = '모든 데이터를 지웠어요';
+  }
+  save();
+  renderAll();
+  refreshClearCounts();
+  toast(doneMsg);
+  return true;
+}
+
 function openSettings(){
   openSheet({
     title:'설정',
@@ -2511,10 +2627,27 @@ function openSettings(){
         '<div class="s-d">카드 · 계좌 · 현금을 추가하거나 지워요</div></div>' +
         '<button type="button" id="btnMethods">관리</button>' +
       '</div>' +
+      '<div class="settings-group"><span>탭별로 지우기</span><span class="h">확인 후 삭제</span></div>' +
       '<div class="settings-row">' +
-        '<div><div class="s-t">모두 지우기</div>' +
-        '<div class="s-d">일정·가계부·재고 기록을 모두 비워요</div></div>' +
-        '<button type="button" class="warn" id="btnClear">지우기</button>' +
+        '<div><div class="s-t">💰 가계부 내역<span class="cnt" data-cnt="records"></span></div>' +
+        '<div class="s-d">모든 달의 가계부 내역만 비워요 (일정·재고는 그대로)</div></div>' +
+        '<button type="button" class="warn" data-clear="records">지우기</button>' +
+      '</div>' +
+      '<div class="settings-row">' +
+        '<div><div class="s-t">👶 가족 일정<span class="cnt" data-cnt="events"></span></div>' +
+        '<div class="s-d">끝난 일정 포함, 일정만 비워요 (가계부·재고는 그대로)</div></div>' +
+        '<button type="button" class="warn" data-clear="events">지우기</button>' +
+      '</div>' +
+      '<div class="settings-row">' +
+        '<div><div class="s-t">🧺 식재료 · 생필품<span class="cnt" data-cnt="items"></span></div>' +
+        '<div class="s-d">냉장고 · 생필품 재고만 비워요 (가계부·일정은 그대로)</div></div>' +
+        '<button type="button" class="warn" data-clear="items">지우기</button>' +
+      '</div>' +
+      '<div class="settings-group"><span>전체</span><span class="h">되돌릴 수 없어요</span></div>' +
+      '<div class="settings-row">' +
+        '<div><div class="s-t">전체 데이터 모두 지우기</div>' +
+        '<div class="s-d">가계부 · 일정 · 재고를 한 번에 비워요 (지출수단은 남겨요)</div></div>' +
+        '<button type="button" class="warn" data-clear="all">모두 지우기</button>' +
       '</div>' +
       '<div class="tip-box">' +
         '<b>iPhone 홈 화면에 추가</b><br>Safari에서 공유 → ‘홈 화면에 추가’를 누르면 앱처럼 열 수 있어요. ' +
@@ -2525,7 +2658,6 @@ function openSettings(){
 
   setTimeout(function(){
     const bs = document.getElementById('btnSample');
-    const bc = document.getElementById('btnClear');
     const bm = document.getElementById('btnMethods');
     if (bm) bm.onclick = function(){ openMethodSheet(); };
     if (bs) bs.onclick = async function(){
@@ -2537,15 +2669,10 @@ function openSettings(){
       renderAll();
       toast('샘플 데이터로 되돌렸어요');
     };
-    if (bc) bc.onclick = async function(){
-      closeSheet();
-      const ok = await askConfirm('모두 지울까요?', '일정·가계부·재고 기록이 전부 삭제돼요. 되돌릴 수 없어요.', '모두 지우기');
-      if (!ok) return;
-      state = { events:[], records:[], items:[], methods: state.methods.slice() };
-      save();
-      renderAll();
-      toast('모두 지웠어요');
-    };
+    Array.prototype.forEach.call(document.querySelectorAll('#sheetBody [data-clear]'), function(b){
+      b.onclick = function(){ clearScope(b.dataset.clear); };
+    });
+    refreshClearCounts();
   }, 0);
 }
 
@@ -2601,6 +2728,7 @@ document.addEventListener('click', async function(e){
   if (act === 'add-item')    { openItemSheet(); return; }
   if (act === 'add-receipt') { openReceiptSheet(); return; }
   if (act === 'import-records') { openImportSheet(); return; }
+  if (act === 'clear-records') { clearScope('records'); return; }
 
   if (act === 'toggle-ev') {
     const ev = state.events.find(x => x.id === id);
